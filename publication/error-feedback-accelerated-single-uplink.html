@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Error Feedback for Accelerated Distributed Optimization with Single Compressed Uplink | Abhimanyu Kumar</title>
+  <meta name="description" content="Error Feedback for Accelerated Distributed Optimization with Single Compressed Uplink">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Slab:wght@300;400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/main.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem("theme");
+      if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="../"><span class="first">Abhimanyu</span> Kumar</a>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <nav class="nav-links">
+        <a href="../">about</a>
+        <a href="../publications.html" class="active">publications</a>
+        <button class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page pub-detail">
+    <article>
+      <header>
+        <h1 class="pub-title">Error Feedback for Accelerated Distributed Optimization with Single Compressed Uplink</h1>
+        <div class="pub-authors"><strong>Abhimanyu Kumar</strong>, and Victoria Kostina</div>
+        <div class="pub-date">21 September 2026</div>
+      </header>
+
+      <h3>Abstract</h3>
+      <p class="abstract">Distributed optimization across multiple workers can incur substantial communication costs due to frequent exchange with a central server. Compressing high-dimensional gradients alleviates this bottleneck, but biased compression introduces persistent errors that complicate acceleration. Error feedback can correct compression error, yet combining it with Nesterov acceleration is subtle because acceleration accumulates gradient-estimation errors with time-varying weights. We introduce EC-NAG, a Nesterov-aligned error-compensation method for smooth distributed convex optimization. Each worker compresses a gradient-difference message corrected using its two most recent controlled-error states, with coefficients chosen so that the Nesterov-weighted history of gradient-estimation errors telescopes to the current averaged error state. Consequently, EC-NAG requires only one compressed uplink vector per worker per iteration. We develop a non-asymptotic analysis and show that EC-NAG preserves the deterministic O(1/T<sup>2</sup>) accelerated rate, while in the stochastic setting it achieves the standard O(1/&radic;T) decay. Thus, we match the stochastic lower-bound exponent in &epsilon;. Experiments on distributed problems demonstrate favorable convergence as a function of communicated uplink bits.</p>
+
+      <div class="pub-meta">
+        <div>
+          <div class="meta-label">Type</div>
+          <div class="meta-value"><a href="../publications.html">Preprint</a></div>
+        </div>
+        <div>
+          <div class="meta-label">Publication</div>
+          <div class="meta-value">Under review at <em>ICLR 2027</em></div>
+        </div>
+      </div>
+
+      <p class="back"><a href="../publications.html">&larr; All publications</a></p>
+    </article>
+
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      &copy; Copyright <span id="year">2026</span> Abhimanyu Kumar. Last updated: December 15, 2026.
+    </div>
+  </footer>
+
+  <script src="../assets/js/main.js"></script>
+</body>
+</html>
