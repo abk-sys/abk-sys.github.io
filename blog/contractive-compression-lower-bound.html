@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lost in Transmission: Why a δ-Contractive Uplink Costs a Factor 1/δ | Abhimanyu Kumar</title>
+  <meta name="description" content="A self-contained proof, with explicit constants, of the round lower bound for distributed stochastic convex optimization with contractive compression, and a precise account of what the bound claims.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Slab:wght@300;400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/main.css">
+  <link rel="stylesheet" href="../assets/css/blog.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem("theme");
+      if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <script>
+    window.MathJax = {
+      loader: { load: ["[tex]/mathtools"] },
+      tex: {
+        packages: { "[+]": ["mathtools"] },
+        inlineMath: [["$", "$"], ["\\(", "\\)"]],
+        displayMath: [["\\[", "\\]"]],
+        tags: "ams",
+        macros: {
+          E: "\\mathbb{E}",
+          supp: "\\operatorname{supp}",
+          prog: "\\operatorname{prog}",
+          own: "\\mathsf{o}",
+          Er: "\\mathsf{Erase}_\\delta",
+          RK: "\\mathsf{RandK}",
+          SL: "\\mathcal{SL}_\\delta",
+          Cd: "\\mathcal{C}_\\delta",
+          cT: "\\mathcal{T}"
+        }
+      },
+      options: { ignoreHtmlClass: "no-math" },
+      chtml: { scale: 1 }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <script defer src="../assets/js/blog-figures.js"></script>
+</head>
+<body>
+  <div class="read-progress" aria-hidden="true"></div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="../"><span class="first">Abhimanyu</span> Kumar</a>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <nav class="nav-links">
+        <a href="../">about</a>
+        <!-- <a href="../publications.html">publications</a> -->
+        <!-- <a href="../blog.html" class="active">blog</a> -->
+        <button class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container post-page">
+    <article>
+      <header class="post-head">
+        <h1>Lost in Transmission: Why a δ-Contractive Uplink Costs a Factor 1/δ</h1>
+        <p class="post-dek">A self-contained proof, with explicit constants, of the round lower bound for distributed stochastic convex optimization with contractive compression, and a precise account of what such a bound does and does not claim.</p>
+        <div class="post-byline"><span class="me">Abhimanyu Kumar</span><span class="sep">&middot;</span>16 December 2026<span class="sep">&middot;</span>about 35 minutes</div>
+        <div class="tags"><span class="tag">optimization</span><span class="tag">lower bounds</span><span class="tag">communication compression</span><span class="tag">error feedback</span></div>
+      </header>
+
+      <div class="prose">
+
+      <div class="tldr">
+        <div class="box-title">In one paragraph</div>
+        <p>Workers minimize the average of smooth convex functions, talk to a server in rounds, and compress every uplink message with a $\delta$-contractive compressor. Then every method needs
+        \[
+          T=\Omega\Big(\frac{D^2\sigma^2}{nb\,\varepsilon^2}+\frac{D\sqrt L}{\delta\sqrt\varepsilon}\Big)
+        \]
+        rounds to reach accuracy $\varepsilon$. The second term is Nesterov's accelerated rate $D\sqrt{L/\varepsilon}$ slowed down by exactly $1/\delta$; the first, the price of noise, is not affected by compression at all.</p>
+        <ul>
+          <li>The rate is due to <a href="#ref-he2023lowerbounds">He et al. (2023, Theorem 2)</a>. This post proves it from scratch, with explicit constants at every horizon $T$, for every number of workers $n\ge2$ and every mini-batch size $b$.</li>
+          <li>The hard channel is the bluntest possible one: in each round, <em>all</em> packets arrive with probability $\delta$, and otherwise all are lost.</li>
+          <li>The bound holds even for a method that knows the compressor in advance and sees its random seeds, so the factor $1/\delta$ is caused by the channel, not by the method's ignorance of it.</li>
+          <li>The factor $1/\delta$ is the right one: on the same instance, Nesterov's method run on the delivered rounds matches the bound within a factor $18$.</li>
+        </ul>
+      </div>
+
+      <p>Training a model on many machines is often limited by communication rather than by computation: in every round, each of $n$ workers sends a $d$-dimensional vector to a server. A standard remedy is to compress these messages. Top-$K$ keeps the $K$ largest entries, random sparsifiers keep a random subset, quantizers round. Most such compressors are biased, and the usual way to tame them is <em>error feedback</em>, which remembers what the compressor dropped and sends it later <a href="#ref-karimireddy2019">(Karimireddy et al., 2019)</a>.</p>
+
+      <p>Compression saves bits in each round. How many more rounds does it cost? Without compression, accelerated mini-batch SGD needs on the order of $D^2\sigma^2/(nb\varepsilon^2)+D\sqrt{L/\varepsilon}$ rounds <a href="#ref-lan2012">(Lan, 2012)</a>. With a compressor that loses, in mean square, at most a fraction $1-\delta$ of every message, the answer turns out to be a factor $1/\delta$ on the second term, and nothing on the first. This post proves the lower-bound half of that statement and explains exactly what kind of statement it is.</p>
+
+      <p>This note is an appendix of our manuscript on <a href="../publication/error-feedback-in-review.html">accelerated error feedback with one compressed message per round</a>. It is meant to be read in two passes: the intuition, the figures and the boxed statements stand on their own, and the proofs are complete.</p>
+
+      <details class="toc">
+        <summary>Contents</summary>
+        <ol>
+          <li><a href="#setting">Setting</a></li>
+          <li><a href="#formal">What exactly does a lower bound claim?</a></li>
+          <li><a href="#result">The result</a></li>
+          <li><a href="#idea">The idea in two pictures</a></li>
+          <li><a href="#proof">The proof, step by step</a>
+            <ol>
+              <li><a href="#step1">Define the hard instance</a></li>
+              <li><a href="#step2">Check the assumptions</a></li>
+              <li><a href="#step3">The gap stays large while few coordinates are nonzero</a></li>
+              <li><a href="#step4">Each delivered round adds at most one coordinate</a></li>
+              <li><a href="#step5">Prove the compression bound</a></li>
+              <li><a href="#step6">Prove the sampling bound and conclude</a></li>
+            </ol>
+          </li>
+          <li><a href="#complexities">The bound in terms of the complexities</a></li>
+          <li><a href="#attainment">Can the bound be beaten?</a></li>
+          <li><a href="#seed">Why the seed is shared</a></li>
+          <li><a href="#takeaways">Takeaways</a></li>
+          <li><a href="#references">References</a></li>
+        </ol>
+      </details>
+
+      <!-- ============================================================ -->
+      <h2 id="setting"><span class="num">1</span>Setting</h2>
+
+      <p>Workers $i=1,\ldots,n$ hold local functions $f_i\colon\mathbb R^d\to\mathbb R$ and jointly minimize $f=\frac1n\sum_{i=1}^nf_i$, communicating with a server in synchronous rounds $t=0,\ldots,T-1$. In each round a worker sends one compressed vector to the server, and the server broadcasts to all workers. For differentiable $f$ we write
+      \[
+        \beta_f(\mathbf x,\mathbf y)=f(\mathbf y)-f(\mathbf x)-\langle\nabla f(\mathbf x),\mathbf y-\mathbf x\rangle
+      \]
+      for the Bregman divergence, the amount by which $f$ lies above its tangent plane at $\mathbf x$.</p>
+
+      <figure class="fig" id="fig-system">
+        <div class="viz">
+          <svg viewBox="0 0 700 330" role="img" aria-labelledby="fig-system-cap">
+            <defs>
+              <marker id="ah-sys" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="viz-arrowhead"/></marker>
+            </defs>
+            <line x1="300" y1="40" x2="300" y2="246" class="viz-ref"/>
+            <circle cx="300" cy="26" r="14" class="viz-box-strong"/>
+            <text x="300" y="31" class="viz-label viz-math" text-anchor="middle">hₜ</text>
+            <text x="322" y="23" class="viz-muted">shared seed, fresh in every round,</text>
+            <text x="322" y="38" class="viz-muted">common to all workers</text>
+
+            <g>
+              <rect x="20" y="62" width="150" height="46" rx="6" class="viz-box"/>
+              <text x="95" y="81" class="viz-label" text-anchor="middle">worker 1</text>
+              <text x="95" y="99" class="viz-small" text-anchor="middle">holds f₁, calls oracle g₁</text>
+              <rect x="20" y="132" width="150" height="46" rx="6" class="viz-box"/>
+              <text x="95" y="151" class="viz-label" text-anchor="middle">worker 2</text>
+              <text x="95" y="169" class="viz-small" text-anchor="middle">holds f₂, calls oracle g₂</text>
+              <text x="95" y="206" class="viz-muted" text-anchor="middle">⋮</text>
+              <rect x="20" y="222" width="150" height="46" rx="6" class="viz-box"/>
+              <text x="95" y="241" class="viz-label" text-anchor="middle">worker n</text>
+              <text x="95" y="259" class="viz-small" text-anchor="middle">holds fₙ, calls oracle gₙ</text>
+            </g>
+            <g>
+              <rect x="255" y="66" width="90" height="38" rx="6" class="viz-box-strong"/>
+              <text x="300" y="90" class="viz-label viz-math" text-anchor="middle">C( · ; hₜ)</text>
+              <rect x="255" y="136" width="90" height="38" rx="6" class="viz-box-strong"/>
+              <text x="300" y="160" class="viz-label viz-math" text-anchor="middle">C( · ; hₜ)</text>
+              <rect x="255" y="226" width="90" height="38" rx="6" class="viz-box-strong"/>
+              <text x="300" y="250" class="viz-label viz-math" text-anchor="middle">C( · ; hₜ)</text>
+            </g>
+            <g>
+              <line x1="171" y1="85" x2="252" y2="85" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="211" y="78" class="viz-muted viz-math" text-anchor="middle">uₜ¹</text>
+              <line x1="171" y1="155" x2="252" y2="155" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="211" y="148" class="viz-muted viz-math" text-anchor="middle">uₜ²</text>
+              <line x1="171" y1="245" x2="252" y2="245" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="211" y="238" class="viz-muted viz-math" text-anchor="middle">uₜⁿ</text>
+              <line x1="346" y1="85" x2="477" y2="85" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="411" y="78" class="viz-muted viz-math" text-anchor="middle">qₜ¹</text>
+              <line x1="346" y1="155" x2="477" y2="155" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="411" y="148" class="viz-muted viz-math" text-anchor="middle">qₜ²</text>
+              <line x1="346" y1="245" x2="477" y2="245" class="viz-arrow" marker-end="url(#ah-sys)"/>
+              <text x="411" y="238" class="viz-muted viz-math" text-anchor="middle">qₜⁿ</text>
+              <text x="411" y="118" class="viz-small" text-anchor="middle">compressed uplink</text>
+            </g>
+            <rect x="480" y="62" width="160" height="206" rx="8" class="viz-box"/>
+            <text x="560" y="150" class="viz-label" text-anchor="middle">server</text>
+            <text x="560" y="170" class="viz-small" text-anchor="middle">receives all packets,</text>
+            <text x="560" y="185" class="viz-small" text-anchor="middle">forms the output</text>
+            <path d="M560,269 V298 H95 V271" class="viz-arrow" marker-end="url(#ah-sys)"/>
+            <text x="330" y="318" class="viz-muted" text-anchor="middle">exact (uncompressed) broadcast of all packets to every worker</text>
+          </svg>
+        </div>
+        <figcaption id="fig-system-cap"><b>Figure 1.</b> One round. Each worker queries its stochastic oracle, forms an input $\mathbf u_t^i$, and sends the packet $\mathbf q_t^i=\mathcal C(\mathbf u_t^i;h_t)$. The seed $h_t$ may be shared by all workers. The server broadcasts everything it receives exactly, so only the uplink is compressed.</figcaption>
+      </figure>
+
+      <p>The assumptions are the following.</p>
+      <ul class="assumptions">
+        <li><span class="tagname">(A1) Objective.</span> $f$ is convex and $L$-smooth, and it has a minimizer $\mathbf x^\ast$ with $\|\mathbf x_0-\mathbf x^\ast\|\le D$, where $\mathbf x_0$ is the common starting point. We write $f^\ast=f(\mathbf x^\ast)$.
+          <span class="in-words">In words: the standard smooth convex setting, and $D$ measures how far the start is from a solution.</span></li>
+        <li><span class="tagname">(A2) Average smoothness.</span> The $f_i$ are differentiable, and for some $\ell\ge L$,
+          \begin{equation}
+            \frac1n\sum_{i=1}^n\|\nabla f_i(\mathbf x)-\nabla f_i(\mathbf y)\|^2\le2\ell\,\beta_f(\mathbf x,\mathbf y)
+            \qquad\text{for all }\mathbf x,\mathbf y .
+            \label{eq:avgsmooth}
+          \end{equation}
+          <span class="in-words">In words: the local gradients may differ from one another, but on average they change no faster than the curvature of $f$ allows. For example, if every $f_i$ is convex and $L$-smooth, then averaging the standard inequality $\|\nabla f_i(\mathbf x)-\nabla f_i(\mathbf y)\|^2\le2L\beta_{f_i}(\mathbf x,\mathbf y)$ over $i$ gives \eqref{eq:avgsmooth} with $\ell=L$.</span></li>
+        <li><span class="tagname">(A3) Stochastic gradients.</span> An oracle call of worker $i$ at $\mathbf x$ returns $g_i(\mathbf x,\xi)$ with fresh randomness $\xi$, independent of the past and of the other workers, such that $\E\,g_i(\mathbf x,\xi)=\nabla f_i(\mathbf x)$ and $\E\|g_i(\mathbf x,\xi)-\nabla f_i(\mathbf x)\|^2\le\sigma^2/b$.
+          <span class="in-words">In words: a mini-batch of $b$ samples, each with variance at most $\sigma^2$.</span></li>
+        <li><span class="tagname">(A4) Contractive compression.</span> In round $t$, worker $i$ sends $\mathcal C_i(\mathbf u;h_t)$ for its input $\mathbf u$. The seed $h_t$ is drawn afresh in each round, independently of the past and of the oracle randomness, and it may be shared by all workers. For every $\mathbf u$ and every worker,
+          \[
+            \E_{h}\|\mathcal C_i(\mathbf u;h)-\mathbf u\|^2\le(1-\delta)\|\mathbf u\|^2 ,\qquad \delta\in(0,1].
+          \]
+          <span class="in-words">In words: on average the compressor loses at most a fraction $1-\delta$ of the energy of its input. Top-$K$ of $d$ coordinates and Rand-$K$ without rescaling satisfy this with $\delta=K/d$; so does a channel that delivers the whole vector with probability $\delta$ and nothing otherwise.</span></li>
+      </ul>
+
+      <p>The shared seed in (A4) is a modelling choice, discussed in <a href="#seed">Remark 4</a>. Upper bounds whose proofs apply contractivity to one worker at a time, as ours do, remain valid under it.</p>
+
+      <p>We also use the classical rate of Nesterov's method. For convex $L$-smooth $f$, with exact gradients and the parameters of <a href="#ref-beck2009">Beck and Teboulle (2009)</a>, its $K$th iterate satisfies <a href="#ref-nesterov2018">(Nesterov, 2018)</a>
+      \begin{equation}
+        f(\mathbf y_K)-f^\ast\le\frac{2L\|\mathbf x_0-\mathbf x^\ast\|^2}{(K+1)^2}.
+        \label{eq:nagrate}
+      \end{equation}</p>
+
+      <h4>Relation to He et al. (2023)</h4>
+      <p>The rate in <a href="#thm-lb">Theorem 1</a> is theirs. The split of the chain function between two halves of the workers follows their construction. The differences are in the compressor, which here erases whole packets with one seed shared by all workers; in the progress argument, which uses Jensen's inequality instead of a high-probability bound; and in the explicit constants, which hold at every horizon and for every $n\ge2$ and $b\ge1$. <a href="#attainment">Remark 3</a> adds that the factor $\delta^{-1}$ is attained with exact gradients under shared erasures, and <a href="#seed">Remark 4</a> explains why a shared seed is needed for this construction.</p>
+
+      <!-- ============================================================ -->
+      <h2 id="formal"><span class="num">2</span>What exactly does a lower bound claim?</h2>
+
+      <p>A lower bound is a statement about a class of problems, a class of compressors, a class of methods and a measure of cost, and its meaning depends on the order in which these are chosen. This section fixes all four. The lower bound itself, <a href="#thm-lb">Theorem 1</a> in <a href="#result">Section 3</a>, is then a statement about the complexities of <a href="#def-complexities">Definition 5</a>; <a href="#cor-formal">Corollary 1</a> gives it in that form.</p>
+
+      <div class="callout">
+        <div class="box-title">Why bother</div>
+        <p>"Compression costs a factor $1/\delta$" can mean very different things. Is the compressor fixed and known, or chosen by an adversary after the method? Or may the method design its own compressor? The last version cannot cost anything, because the identity map is $\delta$-contractive for every $\delta$. Making the order of choices explicit is what makes the bound meaningful.</p>
+      </div>
+
+      <div class="env definition" id="def-problems">
+        <div class="env-head">Definition 1 <span class="env-name">(Problems)</span></div>
+        <p>A problem is a tuple $(f_1,\ldots,f_n,\mathcal O_1,\ldots,\mathcal O_n,\mathbf x_0)$ that satisfies (A1)–(A3) with parameters $(L,\ell,D,\sigma,b)$: $f=\frac1n\sum_if_i$ is convex and $L$-smooth with a minimizer $\mathbf x^\ast$, $\|\mathbf x_0-\mathbf x^\ast\|\le D$; the mean-square smoothness (A2) holds with $\ell$; each call of $\mathcal O_i$ at $\mathbf x$ returns an unbiased estimate of $\nabla f_i(\mathbf x)$ with variance at most $\sigma^2/b$, independently of all other randomness. Write $\mathcal P$ for the set of problems.</p>
+      </div>
+
+      <div class="env definition" id="def-compressors">
+        <div class="env-head">Definition 2 <span class="env-name">(Compressors)</span></div>
+        <p>A compressor is a measurable map $\mathcal C:\mathbb R^d\times\mathsf H\to\mathbb R^d$ used in round $t$ with a fresh seed $h_t\in\mathsf H$, independent of the past and of the oracles; seeds may be common to all workers. $\Cd$ is the set of compressors with $\E_h\|\mathcal C(\mathbf u,h)-\mathbf u\|^2\le(1-\delta)\|\mathbf u\|^2$ for all $\mathbf u$, which is (A4). $\SL\subseteq\Cd$ is the set of shared linear ones, $\mathcal C(\mathbf u,h)=\mathbf P(h)\mathbf u$ with the seed common to all workers. Two members of $\SL$ matter below: the shared erasure $\Er$, $\mathbf P=h\mathbf I$ with $h\sim{\rm Bernoulli}(\delta)$; and shared Rand-$K$ without scaling, $\RK$, $\mathbf P=\sum_{j\in S}\mathbf e_j\mathbf e_j^\top$ with $S$ a uniformly random $K$-subset of $[d]$, for which $\delta=K/d$.</p>
+      </div>
+
+      <div class="env definition" id="def-methods">
+        <div class="env-head">Definition 3 <span class="env-name">(Methods in the channel model)</span></div>
+        <p>Fix a horizon $T$. Node $i\in\{1,\ldots,n\}$ is a worker and node $0$ the server. Let $\mathcal H_t^i$ be the information of worker $i$ at the start of round $t$: $\mathbf x_0$, its own oracle answers and packets, every broadcast, the seeds $h_0,\ldots,h_{t-1}$, and its private randomness. Let $\mathcal H_t^0$ consist of $\mathbf x_0$, all packets received before round $t$, the same seeds, and the server's private randomness. A method specifies, for every $t$ and $i$, measurable maps that, in round $t$,</p>
+        <ol type="i">
+          <li>choose query points $\mathbf x_{t,1}^i,\mathbf x_{t,2}^i,\ldots$ from $\mathcal H_t^i$ and the answers already obtained in the round;</li>
+          <li>choose an input $\mathbf u_t^i$ from the same information; worker $i$ sends $\mathbf q_t^i=\mathcal C(\mathbf u_t^i,h_t)$;</li>
+          <li>the server receives $\mathbf q_t^1,\ldots,\mathbf q_t^n$ and broadcasts them exactly;</li>
+        </ol>
+        <p>and an output $\mathbf y_T$, a measurable function of $\mathcal H_T^0$ (or of some $\mathcal H_T^i$). The method is <em>zero-respecting</em> if every query point, every input and the output, minus $\mathbf x_0$ where it is a point, is supported in the union of the supports of the vectors the node has seen; this is <a href="#def-class">Definition 8</a>. Let $\mathfrak M$ be the zero-respecting methods with at most one oracle call per worker per round.</p>
+      </div>
+
+      <div class="env definition" id="def-rounds">
+        <div class="env-head">Definition 4 <span class="env-name">(Rounds, single loops and inner loops)</span></div>
+        <p>A round is one pass through steps (i)–(iii) of <a href="#def-methods">Definition 3</a>: oracle calls, at most one packet per worker through the compressor, and the exact broadcast. The cost of a method is the number $T$ of rounds after which its output is formed. A method is a <em>single loop</em> if in every round each worker makes one oracle call and sends one packet, and the server updates its iterate; a method has an <em>inner loop</em> if it holds its query point over several rounds. Since a lower bound counts rounds, it applies to both kinds alike.</p>
+      </div>
+
+      <div class="env definition" id="def-complexities">
+        <div class="env-head">Definition 5 <span class="env-name">(Three complexities)</span></div>
+        <p>For a method $\mathsf A$, a problem $\pi$ and a compressor $\mathcal C$, let $T_\varepsilon(\mathsf A;\pi,\mathcal C)$ be the least horizon $T$ for which $\mathsf A$ run with horizon $T$ gives $\E f(\mathbf y_T)-f^\ast\le\varepsilon$. Define
+        \begin{align*}
+          \cT_\varepsilon(\mathcal C)&\coloneqq\inf_{\mathsf A\in\mathfrak M}\ \sup_{\pi\in\mathcal P}\ T_\varepsilon(\mathsf A;\pi,\mathcal C),\\
+          \cT_\varepsilon(\mathcal S)&\coloneqq\inf_{\mathsf A\in\mathfrak M}\ \sup_{\mathcal C\in\mathcal S}\ \sup_{\pi\in\mathcal P}\ T_\varepsilon(\mathsf A;\pi,\mathcal C),\\
+          \cT^{\rm enc}_\varepsilon(\mathcal Q)&\coloneqq\inf_{\mathcal C\in\mathcal Q}\ \cT_\varepsilon(\mathcal C).
+        \end{align*}
+        The first is the complexity at a fixed compressor $\mathcal C$ known to the method; the second is the complexity in the channel model over a class $\mathcal S$, with $\delta$ known; the third is the complexity in the encoder model, in which the method chooses $\mathcal C\in\mathcal Q$. All three are taken over the methods $\mathfrak M$ of <a href="#def-methods">Definition 3</a>, except in the bit model (<a href="#def-bits">Definition 6</a>).</p>
+      </div>
+
+      <p>The <em>goal</em> is to determine these complexities as functions of $(n,\delta,L,\ell,D,\sigma,b)$ and $\varepsilon$, up to constant factors. The order of the quantifiers matters. In all three, the method is chosen first and the problem afterwards, by an adversary who knows the method; the method knows the parameters $(n,\delta,L,\ell,D,\sigma,b)$ and $\varepsilon$, but not the problem. In $\cT_\varepsilon(\mathcal C)$ the method also knows the compressor; in $\cT_\varepsilon(\mathcal S)$ the compressor is chosen by the adversary from $\mathcal S$ after the method; in $\cT^{\rm enc}_\varepsilon(\mathcal Q)$ the method chooses it. The seeds of the compressor are revealed to every node after use, which only enlarges $\mathfrak M$. A lower bound on $\cT_\varepsilon(\mathcal C)$ is therefore a statement about the best method for a known channel, not about compressors designed by the method.</p>
+
+      <figure class="fig" id="fig-order">
+        <div class="order-grid">
+          <div class="order-name">$\cT_\varepsilon(\mathcal C)$<small>fixed compressor, known to the method</small></div>
+          <div class="order-steps">
+            <span class="chip">compressor $\mathcal C$ <small>fixed in the definition</small></span><span class="chip-arrow">&rarr;</span>
+            <span class="chip by-method">method $\mathsf A\in\mathfrak M$ <small>designed for $\mathcal C$</small></span><span class="chip-arrow">&rarr;</span>
+            <span class="chip by-adv">problem $\pi\in\mathcal P$ <small>adversary</small></span>
+          </div>
+          <div class="order-name">$\cT_\varepsilon(\mathcal S)$<small>channel model</small></div>
+          <div class="order-steps">
+            <span class="chip by-method">method $\mathsf A\in\mathfrak M$ <small>knows only $\delta$</small></span><span class="chip-arrow">&rarr;</span>
+            <span class="chip by-adv">compressor $\mathcal C\in\mathcal S$ <small>adversary</small></span><span class="chip-arrow">&rarr;</span>
+            <span class="chip by-adv">problem $\pi\in\mathcal P$ <small>adversary</small></span>
+          </div>
+          <div class="order-name">$\cT^{\rm enc}_\varepsilon(\mathcal Q)$<small>encoder model</small></div>
+          <div class="order-steps">
+            <span class="chip by-method">method $\mathsf A$ and its compressor $\mathcal C\in\mathcal Q$ <small>designed together</small></span><span class="chip-arrow">&rarr;</span>
+            <span class="chip by-adv">problem $\pi\in\mathcal P$ <small>adversary</small></span>
+          </div>
+        </div>
+        <div class="viz-legend">
+          <span class="key"><span class="swatch by-method"></span>chosen by the method's designer</span>
+          <span class="key"><span class="swatch by-adv"></span>chosen by the adversary, who knows everything chosen before</span>
+          <span class="key"><span class="swatch given"></span>fixed in advance</span>
+        </div>
+        <figcaption><b>Figure 2.</b> Who chooses what, and in which order, read from left to right. In every case the problem is chosen last, by an adversary who knows the method; the three complexities differ only in who picks the compressor.</figcaption>
+      </figure>
+
+      <p>For every $\mathcal C\in\mathcal S$, a method that works for all of $\mathcal S$ works for $\mathcal C$, so
+      \begin{equation}
+        \cT^{\rm enc}_\varepsilon(\mathcal S)\ \le\ \cT_\varepsilon(\mathcal C)\ \le\ \sup_{\mathcal C'\in\mathcal S}\cT_\varepsilon(\mathcal C')\ \le\ \cT_\varepsilon(\mathcal S).
+        \label{eq:chain}
+      \end{equation}
+      The question "should the compressor be part of the algorithm" is the question which end of \eqref{eq:chain} to study. The lower bounds for $\delta$-contractive and $\omega$-unbiased compressors in the literature are stated for the right end. <a href="#thm-lb">Theorem 1</a> bounds the middle term, at the shared erasure (<a href="#cor-formal">Corollary 1</a>), and therefore the right end for every class that contains the shared erasure. Rate-constrained designs study the left end, with a bit-limited set $\mathcal Q$. A lower bound on the middle term at some $\mathcal C\in\mathcal S$ is a lower bound on the right end, and it is not a lower bound on the left end (<a href="#rem-which">Remark 2</a>).</p>
+
+      <figure class="fig" id="fig-chain-ineq">
+        <div class="chain-line">
+          <div class="chain-cell"><div class="chain-math">$\cT^{\rm enc}_\varepsilon(\mathcal S)$</div><small>encoder model: the method picks $\mathcal C\in\mathcal S$</small></div>
+          <div class="chain-le">$\le$</div>
+          <div class="chain-cell hit"><div class="chain-math">$\cT_\varepsilon(\mathcal C)$</div><small>one fixed compressor, known to the method</small></div>
+          <div class="chain-le">$\le$</div>
+          <div class="chain-cell hit"><div class="chain-math">$\sup_{\mathcal C'\in\mathcal S}\cT_\varepsilon(\mathcal C')$</div><small>the worst fixed compressor in $\mathcal S$</small></div>
+          <div class="chain-le">$\le$</div>
+          <div class="chain-cell hit"><div class="chain-math">$\cT_\varepsilon(\mathcal S)$</div><small>channel model: the adversary picks $\mathcal C\in\mathcal S$</small></div>
+        </div>
+        <div class="chain-brace">
+          <div>Left term, for $\mathcal S=\Cd$ or $\SL$: at most the uncompressed complexity, since both contain the identity</div>
+          <div class="hit">Highlighted terms, with $\mathcal C=\Er\in\mathcal S$ (Corollary 1): at least $\max\{D\sqrt L/(9\delta\sqrt\varepsilon),\ D^2\sigma^2/(256\,nb\,\varepsilon^2)\}$</div>
+        </div>
+        <figcaption><b>Figure 3.</b> The chain \eqref{eq:chain}, from the most favourable model for the method (left) to the least favourable (right). A lower bound proved at one fixed compressor propagates to the right. It cannot propagate to the left, where no factor $1/\delta$ can appear.</figcaption>
+      </figure>
+
+      <div class="env remark" id="rem-family">
+        <div class="env-head">Remark 1 <span class="env-name">(The sampling term needs a family)</span></div>
+        <p>A compression lower bound by a support argument holds at one fixed function: a zero-respecting method cannot create coordinates even if it knows the function. The sampling term cannot be proved at one fixed problem, since a method tailored to a known problem would output its minimizer; Step 6 of <a href="#thm-lb">Theorem 1</a> uses two problems and a two-point argument. In <a href="#def-complexities">Definition 5</a> the problem is always chosen after the method, so both terms are covered.</p>
+      </div>
+
+      <div class="env definition" id="def-bits">
+        <div class="env-head">Definition 6 <span class="env-name">(Bit model)</span></div>
+        <p>In the bit model each worker makes at most one oracle call per round, and each packet is a string of exactly $B$ bits, chosen by a measurable encoder of the worker's information and decoded by the server; encoders and decoders are part of the method, public randomness is allowed, and the output is formed at the server. Let $\mathcal Q_B$ denote this set of compressors, and let $\cT^{\rm enc}_\varepsilon(\mathcal Q_B)$, the bit-model complexity, be the infimum over all such methods: the encoder is part of the method, and the zero-respecting condition is not imposed on it unless stated.</p>
+      </div>
+
+      <div class="env definition" id="def-public">
+        <div class="env-head">Definition 7 <span class="env-name">(Public-state methods)</span></div>
+        <p>A method of $\mathfrak M$ is public-state if there are measurable maps with $\mathbf x_t^i=\Phi_t^i(H_t,\omega_t^i)$, $\mathbf u_t^i=\Psi_t^i(H_t,\mathbf g_t^i,\omega_t^i)$ and $\mathbf y_T=\Phi_{\rm out}(H_T,\omega_{\rm out})$, where
+        \[
+          H_t=\big(\mathbf x_0,h_0,\ldots,h_{t-1},(\mathbf q_s^j)_{s\lt t,\,j\le n}\big)
+        \]
+        is the public history, $\mathbf g_t^i$ is the round-$t$ oracle answer, and the $\omega$'s are independent private random variables. Whatever a worker carries between rounds is then a function of what the server has received. In our manuscript we show that at the shared erasure every public-state method needs a number of rounds of order $D^2\sigma^2/(\delta nb\varepsilon^2)$, so attaining the sampling term requires private memory at the workers, not an inner loop.</p>
+      </div>
+
+      <!-- ============================================================ -->
+      <h2 id="result"><span class="num">3</span>The result</h2>
+
+      <p>The proof works with a class of methods that is larger than $\mathfrak M$: it allows unlimited local oracle calls and reveals every seed. It is defined in <a href="#def-class">Definition 8</a> below; for now, think of any method that builds its iterates and messages as linear combinations of vectors it has seen.</p>
+
+      <div class="env theorem" id="thm-lb">
+        <div class="env-head">Theorem 1 <span class="env-name">(Lower bound)</span></div>
+        <p>Let $n\ge2$, $\delta\in(0,1]$, $0\lt L\le\ell$, $D\gt 0$, $\sigma\ge0$, $b\ge1$ and $T\ge1$, and fix a method of <a href="#def-class">Definition 8</a>.</p>
+        <ol type="a">
+          <li><em>Compression.</em> There is an instance satisfying (A1)–(A4), with exact oracles, on which
+          \[
+            \E[f(\mathbf y_T)]-f^\ast\ \ge\ \frac{LD^2}{20(\delta T+2)^2}.
+          \]</li>
+          <li><em>Sampling.</em> If each worker makes at most one oracle call per round, then on one of two instances satisfying (A1)–(A4),
+          \[
+            \E[f(\mathbf y_T)]-f^\ast\ \ge\ \min\Big\{\frac{LD^2}{8},\ \frac{D\sigma}{16\sqrt{nbT}}\Big\}.
+          \]</li>
+        </ol>
+        <p>Consequently, if a method making at most one oracle call per worker per round reaches $\E[f(\mathbf y_T)]-f^\ast\le\varepsilon$ on every instance satisfying (A1)–(A4), with $\varepsilon\le LD^2/320$, then
+        \begin{equation}
+          T\ \ge\ \max\left\{\frac{D\sqrt L}{9\,\delta\sqrt\varepsilon},\ \frac{D^2\sigma^2}{256\,nb\,\varepsilon^2}\right\}
+          \ \ge\ \frac12\left(\frac{D\sqrt L}{9\,\delta\sqrt\varepsilon}+\frac{D^2\sigma^2}{256\,nb\,\varepsilon^2}\right).
+          \label{eq:rounds}
+        \end{equation}</p>
+      </div>
+
+      <p>The hard instance of (a) depends on $T$ through its dimension. This is standard: the method must work in every dimension, and the instance is chosen after the method and the horizon are fixed.</p>
+
+      <div class="callout">
+        <div class="box-title">How to read the bound</div>
+        <p><strong>Noise is not taxed.</strong> The sampling term $D^2\sigma^2/(nb\varepsilon^2)$ is the statistical cost of the problem: the $n$ workers together see $nbT$ samples, and fewer samples cannot pin down the minimizer to accuracy $\varepsilon$. Compression does not enter it.</p>
+        <p><strong>Optimization is taxed by exactly $1/\delta$.</strong> With $\delta=1$ the second term is the accelerated rate $D\sqrt{L/\varepsilon}$ of Nesterov's method, which is optimal for first-order methods. Compression multiplies it by $1/\delta$. If each round's packets get through with probability $1\%$, then in the low-noise regime every method of the class needs on the order of a hundred times as many rounds as without compression.</p>
+      </div>
+
+      <!-- ============================================================ -->
+      <h2 id="idea"><span class="num">4</span>The idea in two pictures</h2>
+
+      <p>The bound has two terms, and each comes from its own instance.</p>
+      <ul>
+        <li><strong>Compression term.</strong> We use a classical "chain" function, in which coordinate $r+1$ of a gradient can be nonzero only once coordinate $r$ of the query point is nonzero. A method that only combines vectors it has seen therefore uncovers one new coordinate per step, and the gap stays large until many coordinates are uncovered. We split the links of the chain between two halves of the workers, alternately (<a href="#fig-split">Figure 4</a>). A worker can then move at most one coordinate beyond what the server already holds: the next link belongs to the other half, which can learn the new coordinate only through the server. Every new coordinate therefore has to travel over the compressed uplink. The compressor loses the packets of a whole round with probability $1-\delta$, so $T$ rounds uncover about $\delta T$ coordinates, and the gap is of order $LD^2/(\delta T)^2$.</li>
+        <li><strong>Sampling term.</strong> Two quadratics whose minimizers are $\pm D$ cannot be told apart from $nbT$ noisy gradient samples if $D$ is small compared with $\sigma/\sqrt{nbT}$ times the inverse curvature. Every method then has a large gap on one of the two.</li>
+      </ul>
+
+      <div class="callout">
+        <div class="box-title">An analogy: a relay over a bad radio</div>
+        <p>Two teams must carry a baton down a long track, but each team may only run the legs assigned to it, and the legs alternate: team 2, team 1, team 2, and so on. The only way to hand the baton to the other team is to radio its position to a referee, who announces it to everyone. The radio works in a given minute with probability $\delta$. However fast the teams run, the baton moves at most one leg per working minute, so in $T$ minutes it covers about $\delta T$ legs. The coordinates of the chain are the legs, the server is the referee, and the compressor is the radio.</p>
+      </div>
+
+      <figure class="fig" id="fig-split">
+        <div class="viz">
+          <svg viewBox="0 0 720 190" role="img" aria-labelledby="fig-split-cap">
+            <defs>
+              <marker id="ah-split" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" class="f-s1"/></marker>
+            </defs>
+            <rect x="74" y="58" width="72" height="80" rx="10" class="viz-band"/>
+            <text x="110" y="50" class="viz-small" text-anchor="middle">held by the server</text>
+            <line x1="22" y1="98" x2="92" y2="98" class="c-s1" stroke-width="3" marker-end="url(#ah-split)"/>
+            <text x="40" y="88" class="viz-small" text-anchor="middle">start</text>
+            <line x1="124" y1="98" x2="186" y2="98" class="c-s2" stroke-width="3" stroke-dasharray="6 3"/>
+            <line x1="214" y1="98" x2="276" y2="98" class="c-s1" stroke-width="3"/>
+            <line x1="304" y1="98" x2="366" y2="98" class="c-s2" stroke-width="3" stroke-dasharray="6 3"/>
+            <line x1="394" y1="98" x2="456" y2="98" class="c-s1" stroke-width="3"/>
+            <line x1="484" y1="98" x2="546" y2="98" class="c-s2" stroke-width="3" stroke-dasharray="6 3"/>
+            <g>
+              <circle cx="110" cy="98" r="14" class="viz-box-strong"/><text x="110" y="103" class="viz-label" text-anchor="middle">1</text>
+              <circle cx="200" cy="98" r="14" class="viz-box-strong"/><text x="200" y="103" class="viz-label" text-anchor="middle">2</text>
+              <circle cx="290" cy="98" r="14" class="viz-box-strong"/><text x="290" y="103" class="viz-label" text-anchor="middle">3</text>
+              <circle cx="380" cy="98" r="14" class="viz-box-strong"/><text x="380" y="103" class="viz-label" text-anchor="middle">4</text>
+              <circle cx="470" cy="98" r="14" class="viz-box-strong"/><text x="470" y="103" class="viz-label" text-anchor="middle">5</text>
+              <circle cx="560" cy="98" r="14" class="viz-box-strong"/><text x="560" y="103" class="viz-label" text-anchor="middle">6</text>
+            </g>
+            <text x="110" y="132" class="viz-label viz-math" text-anchor="middle">P</text>
+            <text x="200" y="132" class="viz-muted viz-math" text-anchor="middle">P+1</text>
+            <text x="155" y="160" class="viz-small" text-anchor="middle">link P: half 2</text>
+            <text x="155" y="174" class="viz-small" text-anchor="middle">can reach P+1</text>
+            <text x="245" y="160" class="viz-small" text-anchor="middle">link P+1: half 1</text>
+            <text x="245" y="174" class="viz-small" text-anchor="middle">stops half 2 there</text>
+            <line x1="610" y1="80" x2="640" y2="80" class="c-s1" stroke-width="3"/>
+            <text x="648" y="84" class="viz-label">half 1</text>
+            <line x1="610" y1="108" x2="640" y2="108" class="c-s2" stroke-width="3" stroke-dasharray="6 3"/>
+            <text x="648" y="112" class="viz-label">half 2</text>
+          </svg>
+        </div>
+        <figcaption id="fig-split-cap"><b>Figure 4.</b> The split chain for $k=6$. A link joins coordinates $r$ and $r+1$; half 1 holds the start term and the even links, half 2 the odd links. If the server holds coordinates up to $P$ (here $P=1$), only the half owning link $P$ can compute coordinate $P+1$, and it cannot go further, because link $P+1$ belongs to the other half.</figcaption>
+      </figure>
+
+      <!-- ============================================================ -->
+      <h2 id="proof"><span class="num">5</span>The proof, step by step</h2>
+
+      <p>This section proves the lower bound with explicit constants under the assumptions of <a href="#setting">Section 1</a>. The construction follows <a href="#ref-he2023lowerbounds">He et al. (2023, Th. 2)</a>: as in their proof, the chain function is split between two halves of the workers. Our compressor erases whole packets, with one seed shared by all workers. We bound the progress in expectation rather than with high probability, which gives explicit constants at every horizon $T$, covers odd $n$ and the mini-batch size $b$, and keeps every local function convex and $L$-smooth.</p>
+
+      <h4>Notation</h4>
+      <p>For $\mathbf v\in\mathbb R^k$, $[\mathbf v]_r$ is its $r$th coordinate and $\supp(\mathbf v)$ the set of $r$ with $[\mathbf v]_r\neq0$; for a finite set $\mathcal M$ of vectors, $\supp(\mathcal M)$ is the union of their supports. Let $\mathbf e_r$ be the $r$th standard basis vector and, for $j\ge0$,
+      \[
+        \mathcal K_j\coloneqq\operatorname{span}\{\mathbf e_1,\ldots,\mathbf e_{\min\{j,k\}}\},
+      \]
+      the vectors whose coordinates after the $j$th are zero; $\mathcal K_0=\{\mathbf 0\}$ and $\mathcal K_j=\mathbb R^k$ for $j\ge k$. For a set $\mathcal S$ of vectors, $\prog(\mathcal S)$ is the least $j$ with $\mathcal S\subseteq\mathcal K_j$, and $\prog(\varnothing)=0$.</p>
+
+      <div class="env definition" id="def-class">
+        <div class="env-head">Definition 8 <span class="env-name">(Compressed zero-respecting methods)</span></div>
+        <p>Each worker $i$ keeps a memory $\mathcal M^i$, a set of vectors, and the server keeps the set $\mathcal Q$ of messages it has received; all are empty at the start. In round $t=0,\ldots,T-1$:</p>
+        <ol type="i">
+          <li>worker $i$ may query its oracle at any points $\mathbf x$ with $\supp(\mathbf x-\mathbf x_0)\subseteq\supp(\mathcal M^i)$, as often as it likes, and stores the answers;</li>
+          <li>worker $i$ chooses $\mathbf u_t^i$ with $\supp(\mathbf u_t^i)\subseteq\supp(\mathcal M^i)$, sends $\mathbf q_t^i=\mathcal C_i(\mathbf u_t^i;h_t)$ and stores $\mathbf q_t^i$;</li>
+          <li>the server adds $\mathbf q_t^1,\ldots,\mathbf q_t^n$ to $\mathcal Q$ and broadcasts $\mathcal Q$ exactly, and every worker stores it.</li>
+        </ol>
+        <p>After round $T-1$ one node outputs $\mathbf y_T$ with $\supp(\mathbf y_T-\mathbf x_0)$ contained in the support of its memory ($\mathcal Q$ at the server). Every choice may be randomized and may depend on everything the node has seen, past compressor seeds included.</p>
+      </div>
+
+      <p>In words, a node never creates a nonzero coordinate on its own: whatever it queries, sends or outputs is supported where something it has already seen is nonzero. This is the zero-respecting property of <a href="#ref-carmon2020">Carmon et al. (2020)</a>. Every method that forms its query points, messages and output as linear combinations of stored vectors, with coefficients that may depend on the history, has this property. This includes gradient descent, classical error feedback <a href="#ref-karimireddy2019">(Karimireddy et al., 2019)</a>, EControl <a href="#ref-gao2024">(Gao et al., 2024)</a>, the accelerated method of our manuscript and its predecessor EC-NAG, and also ADEF <a href="#ref-gao2026">(Gao et al., 2026)</a> and NEOLITHIC <a href="#ref-huang2022">(Huang et al., 2022</a>; <a href="#ref-he2023lowerbounds">He et al., 2023)</a> when each compressed transmission counts as one round. Unlimited local oracle calls, the exact broadcast of every message and the revealed seeds only make the class larger, so the bound below holds a fortiori for methods without them.</p>
+
+      <p>Steps 1–5 prove (a), and Step 6 proves (b) and \eqref{eq:rounds}.</p>
+
+      <!-- Step 1 -->
+      <h3 id="step1">Step 1: Define the hard instance</h3>
+
+      <p><strong>Workers.</strong> Let $m=\lfloor n/2\rfloor$, $G_1=\{1,\ldots,m\}$ and $G_2=\{m+1,\ldots,2m\}$. If $n$ is odd, worker $n$ is idle: $f_n\equiv0$. Note that $\frac13\le\frac mn\le\frac12$ for every $n\ge2$.</p>
+
+      <p><strong>Chain.</strong> Fix $k\ge1$; Step 5 chooses it. Let $\mathbf J_k\in\mathbb R^{k\times k}$ be the tridiagonal matrix with $2$ on the diagonal and $-1$ on the two neighbouring diagonals. Its quadratic form is a sum of squares,
+      \begin{equation}
+        \mathbf z^\top\mathbf J_k\mathbf z=[\mathbf z]_1^2+\sum_{r=1}^{k-1}\big([\mathbf z]_r-[\mathbf z]_{r+1}\big)^2+[\mathbf z]_k^2 ,
+        \label{eq:Jk}
+      \end{equation}
+      as one checks by expanding the squares. The middle terms are the <em>links</em> $r=1,\ldots,k-1$, with link vector $\mathbf w_r=\mathbf e_r-\mathbf e_{r+1}$, so that $\mathbf w_r\mathbf w_r^\top\mathbf z=([\mathbf z]_r-[\mathbf z]_{r+1})\mathbf w_r$.</p>
+
+      <p><strong>Split.</strong> Link $r$ belongs to half $\own(r)$, where $\own(r)=1$ for even $r$ and $\own(r)=2$ for odd $r$. We also set $\own(0)=1$ for the linear term below, which starts the chain. The boundary term $[\mathbf z]_k^2$ goes to the half that does not own link $k-1$. Thus
+      \begin{align*}
+        \mathbf J^{(1)}&=\mathbf e_1\mathbf e_1^\top+\sum_{r\ \mathrm{even}}\mathbf w_r\mathbf w_r^\top+\mathbf 1[k\ \mathrm{even}]\,\mathbf e_k\mathbf e_k^\top,\\
+        \mathbf J^{(2)}&=\sum_{r\ \mathrm{odd}}\mathbf w_r\mathbf w_r^\top+\mathbf 1[k\ \mathrm{odd}]\,\mathbf e_k\mathbf e_k^\top,
+      \end{align*}
+      with sums over $1\le r\le k-1$, and $\mathbf J^{(1)}+\mathbf J^{(2)}=\mathbf J_k$ by \eqref{eq:Jk}.</p>
+
+      <figure class="fig" id="fig-matrices">
+        <div class="viz-row mats">
+          <div class="viz"><svg id="mat-j1" role="img" aria-label="The matrix J superscript 1 for k equal to 6"></svg><div class="viz-sub">$\mathbf J^{(1)}$ (half 1)</div></div>
+          <div class="viz"><svg id="mat-j2" role="img" aria-label="The matrix J superscript 2 for k equal to 6"></svg><div class="viz-sub">$\mathbf J^{(2)}$ (half 2)</div></div>
+          <div class="viz"><svg id="mat-jk" role="img" aria-label="The matrix J 6, their sum"></svg><div class="viz-sub">$\mathbf J_6=\mathbf J^{(1)}+\mathbf J^{(2)}$</div></div>
+        </div>
+        <div class="viz-legend">
+          <span class="key"><span class="swatch" style="background:var(--s1);opacity:.45"></span>from half 1</span>
+          <span class="key"><span class="swatch" style="background:var(--s2);opacity:.45"></span>from half 2</span>
+          <span class="key">split cells: both halves add $1$ to that diagonal entry</span>
+        </div>
+        <figcaption><b>Figure 5.</b> The two pieces of $\mathbf J_6$. Each piece is a sum of $1\times1$ and $2\times2$ blocks on disjoint coordinates, which is what Step 2 uses; neither half alone connects the whole chain. Hover over a cell to see which term contributes it.</figcaption>
+      </figure>
+
+      <p><strong>Functions.</strong> Let $s=D\sqrt{3/(k+1)}$ and write $\mathbf z=\mathbf x-\mathbf x_0$. For $i\in G_g$ set
+      \begin{equation}
+        f_i(\mathbf x)=\frac L4\,\mathbf z^\top\mathbf J^{(g)}\mathbf z-\mathbf 1[g=1]\,\frac{Ls}{2}[\mathbf z]_1,
+        \qquad
+        \nabla f_i(\mathbf x)=\frac L2\,\mathbf J^{(g)}\mathbf z-\mathbf 1[g=1]\,\frac{Ls}{2}\,\mathbf e_1 .
+        \label{eq:instance}
+      \end{equation}
+      Each half has $m$ workers, so the average is
+      \begin{equation}
+        f(\mathbf x)=\frac1n\sum_{i=1}^nf_i(\mathbf x)=\frac mn\left(\frac L4\,\mathbf z^\top\mathbf J_k\mathbf z-\frac{Ls}{2}[\mathbf z]_1\right).
+        \label{eq:f}
+      \end{equation}
+      The oracles return exact gradients.</p>
+
+      <p><strong>Compressor.</strong> In round $t$ every worker sends $\mathcal C_i(\mathbf u;h_t)=h_t\mathbf u$, where $h_t\in\{0,1\}$ is a fresh Bernoulli($\delta$) seed, independent of everything before it and shared by all workers. In each round either every packet arrives intact or every packet is lost.</p>
+
+      <!-- Step 2 -->
+      <h3 id="step2">Step 2: Check the assumptions</h3>
+
+      <p><strong>Spectra.</strong> Each $\mathbf J^{(g)}$ is a sum of the terms $\mathbf e_1\mathbf e_1^\top$, $\mathbf e_k\mathbf e_k^\top$ and $\mathbf w_r\mathbf w_r^\top$, which act on the coordinate sets $\{1\}$, $\{k\}$ and $\{r,r+1\}$. Within one half these sets are pairwise disjoint. Two links of the same parity are at least two apart. Link $1$ is odd, so $\{1\}$ meets no even link. The boundary term sits in the half that does not own link $k-1$, the only link that touches coordinate $k$. (For $k=1$ there are no links, and $\mathbf J^{(1)}=\mathbf J^{(2)}=\mathbf e_1\mathbf e_1^\top$.) After a permutation of coordinates, $\mathbf J^{(g)}$ is therefore block diagonal with blocks $[1]$, with eigenvalue $1$, and $\left[\begin{smallmatrix}1&-1\\-1&1\end{smallmatrix}\right]$, with eigenvalues $0$ and $2$, padded with zeros. Hence
+      \begin{equation}
+        0\preceq\mathbf J^{(g)}\preceq2\mathbf I,
+        \qquad
+        (\mathbf J^{(g)})^2\preceq2\mathbf J^{(g)},
+        \qquad
+        0\preceq\mathbf J_k=\mathbf J^{(1)}+\mathbf J^{(2)}\preceq4\mathbf I,
+        \label{eq:spectra}
+      \end{equation}
+      the middle one because $\lambda^2\le2\lambda$ for $\lambda\in\{0,1,2\}$.</p>
+
+      <p><strong>(A1).</strong> By \eqref{eq:instance} and \eqref{eq:spectra}, $0\preceq\nabla^2f_i=\frac L2\mathbf J^{(g)}\preceq L\mathbf I$, so each $f_i$ is convex and $L$-smooth. By \eqref{eq:f}, $\nabla^2f=\frac{mL}{2n}\mathbf J_k\preceq\frac{2mL}{n}\mathbf I\preceq L\mathbf I$, so $f$ is convex and $L$-smooth. Step 3 shows that $\|\mathbf x_0-\mathbf x^\ast\|\le D$.</p>
+
+      <p><strong>(A2).</strong> Let $\mathbf d=\mathbf x-\mathbf y$. For $i\in G_g$, $\nabla f_i(\mathbf x)-\nabla f_i(\mathbf y)=\frac L2\mathbf J^{(g)}\mathbf d$; idle workers contribute $\mathbf 0$. Since $f$ is quadratic, $\beta_f(\mathbf x,\mathbf y)=\frac12\mathbf d^\top\nabla^2f\,\mathbf d=\frac{mL}{4n}\mathbf d^\top\mathbf J_k\mathbf d$. With \eqref{eq:spectra},
+      \[
+        \frac1n\sum_{i=1}^n\|\nabla f_i(\mathbf x)-\nabla f_i(\mathbf y)\|^2
+        =\frac{mL^2}{4n}\sum_{g=1}^{2}\mathbf d^\top(\mathbf J^{(g)})^2\mathbf d
+        \le\frac{mL^2}{2n}\,\mathbf d^\top\mathbf J_k\mathbf d
+        =2L\,\beta_f(\mathbf x,\mathbf y).
+      \]
+      This is \eqref{eq:avgsmooth} with $\ell=L$, and hence with every $\ell\ge L$.</p>
+
+      <p><strong>(A3).</strong> An exact oracle is unbiased with zero variance, which is at most $\sigma^2/b$ for every $\sigma\ge0$ and $b\ge1$.</p>
+
+      <p><strong>(A4).</strong> For every input $\mathbf u$, $\E\|h_t\mathbf u-\mathbf u\|^2=\mathbb P(h_t=0)\|\mathbf u\|^2=(1-\delta)\|\mathbf u\|^2$. Since $h_t$ is independent of the past and of the input, the same holds conditionally on both. A seed shared by all workers is allowed by (A4).</p>
+
+      <!-- Step 3 -->
+      <h3 id="step3">Step 3: The gap stays large while few coordinates are nonzero</h3>
+
+      <p>For $1\le j\le k$ let $\bar{\mathbf z}^{(j)}\in\mathbb R^j$ have entries $[\bar{\mathbf z}^{(j)}]_r=1-\frac r{j+1}$. It solves $\mathbf J_j\bar{\mathbf z}^{(j)}=\mathbf e_1$. Interior rows give $-[\bar{\mathbf z}]_{r-1}+2[\bar{\mathbf z}]_r-[\bar{\mathbf z}]_{r+1}=0$, because the entries are affine in $r$. Row $1$ gives $2(1-\frac1{j+1})-(1-\frac2{j+1})=1$, and row $j$ gives $-\frac2{j+1}+\frac2{j+1}=0$. For $j=1$, $\mathbf J_1=[2]$ and $\bar{\mathbf z}^{(1)}=\frac12$.</p>
+
+      <p>We claim that, for $0\le j\le k$,
+      \begin{equation}
+        \min\{f(\mathbf x):\mathbf x-\mathbf x_0\in\mathcal K_j\}=-\frac{mLs^2}{4n}\cdot\frac{j}{j+1}.
+        \label{eq:restmin}
+      \end{equation}
+      For $j=0$ the only point is $\mathbf x_0$, and $f(\mathbf x_0)=0$. Let $j\ge1$ and $\mathbf z=\mathbf x-\mathbf x_0\in\mathcal K_j$, and let $\mathbf w\in\mathbb R^j$ hold its first $j$ coordinates. In \eqref{eq:Jk} every term that involves a coordinate after the $j$th vanishes, except $([\mathbf z]_j-[\mathbf z]_{j+1})^2=[\mathbf w]_j^2$, which is the last term of $\mathbf w^\top\mathbf J_j\mathbf w$. Hence $\mathbf z^\top\mathbf J_k\mathbf z=\mathbf w^\top\mathbf J_j\mathbf w$, and on this set
+      \[
+        f(\mathbf x)=\varphi_j(\mathbf w)\coloneqq\frac mn\left(\frac L4\,\mathbf w^\top\mathbf J_j\mathbf w-\frac{Ls}2[\mathbf w]_1\right).
+      \]
+      $\varphi_j$ is convex, and its gradient $\frac mn\big(\frac L2\mathbf J_j\mathbf w-\frac{Ls}2\mathbf e_1\big)$ vanishes at $\mathbf w=s\bar{\mathbf z}^{(j)}$, which is therefore a minimizer. There $\mathbf w^\top\mathbf J_j\mathbf w=s^2\bar{\mathbf z}^{(j)\top}\mathbf e_1=s^2[\bar{\mathbf z}^{(j)}]_1$, so $\varphi_j(s\bar{\mathbf z}^{(j)})=\frac mn\big(\frac{Ls^2}4-\frac{Ls^2}2\big)[\bar{\mathbf z}^{(j)}]_1=-\frac{mLs^2}{4n}\frac j{j+1}$. This proves \eqref{eq:restmin}; see also <a href="#ref-nesterov2018">Nesterov (2018, Sec. 2.1.2)</a>.</p>
+
+      <figure class="fig">
+        <div class="viz"><svg id="fig-ramps" role="img" aria-label="Line chart of the restricted minimizers for j equal to 2, 5 and 8 with k equal to 8: each is a straight ramp from near 1 down to 0, longer for larger j."></svg></div>
+        <figcaption><b>Figure 6.</b> The best point that uses only the first $j$ coordinates is a straight ramp $s\,\bar{\mathbf z}^{(j)}$ that must reach zero at coordinate $j+1$, shown here for $k=8$. A shorter ramp starts lower and leaves more of $f$ unexplored: its value is $-\frac{mLs^2}{4n}\frac{j}{j+1}$, against $-\frac{mLs^2}{4n}\frac{k}{k+1}$ at the full ramp $\mathbf x^\ast$. Hover or use the arrow keys to read the values.</figcaption>
+      </figure>
+
+      <p>Taking $j=k$, for which $\mathcal K_k=\mathbb R^k$, gives $f^\ast=-\frac{mLs^2}{4n}\frac k{k+1}$ at $\mathbf x^\ast=\mathbf x_0+s\bar{\mathbf z}^{(k)}$, and
+      \[
+        \|\mathbf x^\ast-\mathbf x_0\|^2
+        =s^2\sum_{r=1}^k\Big(1-\frac r{k+1}\Big)^2
+        =\frac{s^2}{(k+1)^2}\sum_{i=1}^k i^2
+        =s^2\,\frac{k(2k+1)}{6(k+1)}
+        \le s^2\,\frac{k+1}3
+        =D^2,
+      \]
+      because $k(2k+1)\le2(k+1)^2$. Subtracting $f^\ast$ from \eqref{eq:restmin}, and using $\frac{k}{k+1}-\frac{j}{j+1}=\frac1{j+1}-\frac1{k+1}$, $\frac mn\ge\frac13$ and $s^2=\frac{3D^2}{k+1}$, we get for every $j\ge0$
+      \begin{equation}
+        \mathbf x-\mathbf x_0\in\mathcal K_j
+        \quad\Longrightarrow\quad
+        f(\mathbf x)-f^\ast\ge\frac{LD^2}{4(k+1)}\left(\frac1{j+1}-\frac1{k+1}\right).
+        \label{eq:restricted}
+      \end{equation}
+      For $j\ge k$ the right side is nonpositive, and \eqref{eq:restricted} holds because $f(\mathbf x)\ge f^\ast$.</p>
+
+      <!-- Step 4 -->
+      <h3 id="step4">Step 4: Each delivered round adds at most one coordinate</h3>
+
+      <p><strong>One link per half.</strong> If $\mathbf x-\mathbf x_0\in\mathcal K_j$ and $i\in G_g$, then
+      \begin{equation}
+        \nabla f_i(\mathbf x)\in\mathcal K_{j+\mathbf 1[g=\own(j)]} .
+        \label{eq:owner}
+      \end{equation}
+      For $j\ge k$ there is nothing to show, so let $j\lt k$ and look at the terms of $\nabla f_i(\mathbf x)$ in \eqref{eq:instance}. The boundary term gives $[\mathbf z]_k\mathbf e_k=\mathbf 0$, since $j\lt k$. A link term $([\mathbf z]_r-[\mathbf z]_{r+1})\mathbf w_r$ vanishes for $r\gt j$, because then both coordinates are zero, and lies in $\mathcal K_{r+1}\subseteq\mathcal K_j$ for $r\lt j$. The terms $[\mathbf z]_1\mathbf e_1$ and $\mathbf e_1$ lie in $\mathcal K_1$, which is inside $\mathcal K_j$ when $j\ge1$. So the only terms that can reach coordinate $j+1$ are link $j$, held by half $\own(j)$, and, when $j=0$, the linear term, held by half $1=\own(0)$. Idle workers return $\mathbf 0$.</p>
+
+      <p><strong>The reach of a worker.</strong> Let $\mathcal Q_t$ be the set of messages that the server has received before round $t$, and $P_t=\prog(\mathcal Q_t)$ the number of coordinates it holds; $P_0=0$. Define the reach
+      \[
+        \varrho_i(P)=\begin{cases}P+1,& i\in G_{\own(P)},\\ P,&\text{otherwise}.\end{cases}
+      \]
+      We show by induction that, during round $t$ and before its downlink,
+      \begin{equation}
+        \prog(\mathcal M^i)\le\varrho_i(P_t)\qquad\text{for every worker } i .
+        \label{eq:reach}
+      \end{equation}
+      It holds at the start, when all memories are empty. In round $t$, write $j=\varrho_i(P_t)$.</p>
+      <ul>
+        <li><em>Local queries.</em> A query point of worker $i$ has $\mathbf x-\mathbf x_0\in\mathcal K_j$. If $i\in G_{\own(P_t)}$, then $j=P_t+1$, and $\own(j)\ne\own(P_t)$ because consecutive links alternate, so $i\notin G_{\own(j)}$. Otherwise $j=P_t$ and $i\notin G_{\own(j)}$ directly. In both cases \eqref{eq:owner} keeps the answer in $\mathcal K_j$, so \eqref{eq:reach} survives every query.</li>
+        <li><em>Uplink.</em> The input $\mathbf u_t^i$ is supported in $\supp(\mathcal M^i)$, so $\mathbf q_t^i=h_t\mathbf u_t^i\in\mathcal K_j\subseteq\mathcal K_{P_t+1}$, and $\mathbf q_t^i=\mathbf 0$ when $h_t=0$. Hence
+        \begin{equation}
+          P_{t+1}\le P_t+h_t .
+          \label{eq:onestep}
+        \end{equation}
+        Storing $\mathbf q_t^i$ keeps \eqref{eq:reach}.</li>
+        <li><em>Downlink.</em> The memories now also contain $\mathcal Q_{t+1}\subseteq\mathcal K_{P_{t+1}}$. If $P_{t+1}=P_t$, nothing changes. If $P_{t+1}=P_t+1$, then $\varrho_i(P_{t+1})\ge P_t+1$, which is at least the old bound $\varrho_i(P_t)$ and at least $P_{t+1}$. So \eqref{eq:reach} holds at the start of round $t+1$.</li>
+      </ul>
+      <p>Consequently, an output formed at the server satisfies $\mathbf y_T-\mathbf x_0\in\mathcal K_{P_T}$, and one formed at worker $i$ satisfies $\mathbf y_T-\mathbf x_0\in\mathcal K_{\varrho_i(P_T)}\subseteq\mathcal K_{P_T+1}$. Summing \eqref{eq:onestep} from $P_0=0$ gives $P_T\le\sum_{t\lt T}h_t$, so $\E[P_T]\le\delta T$.</p>
+
+      <div class="callout">
+        <div class="box-title">Why the split matters</div>
+        <p>Without the split, a single worker could walk down the whole chain by itself with unlimited local oracle calls, and the uplink would play no role. With the split, a worker's own gradients can never take it more than one coordinate past the server, because the next link always belongs to the other half. Local computation is free, yet useless, beyond one step.</p>
+      </div>
+
+      <figure class="fig" id="fig-relay-wrap">
+        <div class="viz-controls">
+          <label for="relay-delta">$\delta$ <input type="range" id="relay-delta" min="0.05" max="1" step="0.05" value="0.3"> <output id="relay-delta-out" for="relay-delta">0.30</output></label>
+          <button type="button" class="btn" id="relay-reroll">Flip new coins</button>
+        </div>
+        <div class="viz"><svg id="fig-relay" role="img" aria-label="Interactive chart: number of coordinates held by the server over 48 rounds, a staircase that steps up only in delivered rounds, against the dashed line delta times t."></svg></div>
+        <div class="viz-legend">
+          <span class="key"><span class="line-key" style="border-color:var(--s1)"></span>largest possible $P_t$</span>
+          <span class="key"><span class="line-key dash" style="border-color:var(--muted)"></span>$\delta t$</span>
+          <span class="key"><span class="dot-key" style="background:var(--s1)"></span>round delivered</span>
+          <span class="key"><span class="dot-key hollow"></span>round lost</span>
+        </div>
+        <p class="viz-readout" id="relay-readout" aria-live="polite"></p>
+        <details class="viz-table">
+          <summary>Show the coin flips as a table</summary>
+          <div class="table-scroll">
+            <table><thead><tr><th>round t</th><th>coin hₜ</th><th>Pₜ₊₁ (at most)</th></tr></thead><tbody id="relay-tbody"></tbody></table>
+          </div>
+        </details>
+        <figcaption><b>Figure 7.</b> The relay in action, with $T=48$ rounds. By \eqref{eq:onestep} the server's progress can rise by at most one coordinate in a round whose packets get through, and not at all otherwise; the staircase shows that maximum. Move $\delta$ to see the slope of the staircase follow $\delta$.</figcaption>
+      </figure>
+
+      <!-- Step 5 -->
+      <h3 id="step5">Step 5: Prove the compression bound</h3>
+
+      <p>By Step 4, $\mathbf y_T-\mathbf x_0\in\mathcal K_{P_T+1}$, so \eqref{eq:restricted} with $j=P_T+1$ and $N\coloneqq k+1$ gives, for every outcome,
+      \[
+        f(\mathbf y_T)-f^\ast\ge\frac{LD^2}{4N}\left(\frac1{P_T+2}-\frac1N\right).
+      \]
+      The map $p\mapsto1/(p+2)$ is convex and decreasing on $[0,\infty)$, so Jensen's inequality and $\E[P_T]\le\delta T$ give $\E[1/(P_T+2)]\ge1/(\E[P_T]+2)\ge1/a$, where $a\coloneqq\delta T+2\ge2$. Hence
+      \[
+        \E[f(\mathbf y_T)]-f^\ast\ge\frac{LD^2}{4}\cdot\frac1N\left(\frac1a-\frac1N\right).
+      \]
+      Choose $N=\lceil2a\rceil$, that is, $k=\lceil2(\delta T+2)\rceil-1\ge3$. Then $2a\le N\lt 2a+1\le\frac52a$, the last step because $a\ge2$. So $\frac1a-\frac1N\ge\frac1a-\frac1{2a}=\frac1{2a}$ and $\frac1N\gt\frac2{5a}$, and therefore
+      \[
+        \E[f(\mathbf y_T)]-f^\ast\ge\frac{LD^2}{4}\cdot\frac2{5a}\cdot\frac1{2a}=\frac{LD^2}{20(\delta T+2)^2},
+      \]
+      which is (a).</p>
+
+      <div class="callout">
+        <div class="box-title">Two design choices in this step</div>
+        <p><strong>Expectation, not high probability.</strong> $P_T$ is random, and on an unlucky run it can exceed $\delta T$. Jensen's inequality handles this in one line: since $1/(p+2)$ is convex, averaging over runs can only help the bound. No concentration inequality, and so no condition on $T$, is needed.</p>
+        <p><strong>The dimension is about twice the expected progress.</strong> A chain much longer than $\delta T$ would waste the factor $1/N$ in front; a chain not much longer would let the method finish it. Taking $N\approx2(\delta T+2)$ balances the two.</p>
+      </div>
+
+      <!-- Step 6 -->
+      <h3 id="step6">Step 6: Prove the sampling bound and conclude</h3>
+
+      <p>If $\sigma=0$, (b) and the second term of \eqref{eq:rounds} are empty claims, so let $\sigma\gt 0$. Set $\lambda=\min\{L,\sigma/(2D\sqrt{nbT})\}$. For $\varsigma\in\{-1,+1\}$ consider the one-dimensional instance in which every worker holds
+      \[
+        f_\varsigma(x)=\frac\lambda2\,(x-x_0-\varsigma D)^2 ,
+      \]
+      the compressor is the identity, and each oracle call at $x$ returns $f_\varsigma'(x)+\zeta$ with a fresh $\zeta\sim\mathcal N(0,\sigma^2/b)$. Such an answer is the mean of $b$ independent samples, each with variance $\sigma^2$.</p>
+
+      <p><strong>Admissibility.</strong> $f_\varsigma$ is convex and $\lambda$-smooth with $\lambda\le L$, and its minimizer $x_0+\varsigma D$ is at distance $D$ from $x_0$, so (A1) holds. All workers hold the same function, so $\frac1n\sum_i|f_\varsigma'(x)-f_\varsigma'(y)|^2=\lambda^2(x-y)^2=2\lambda\beta_f(x,y)\le2\ell\beta_f(x,y)$, which is (A2). (A3) holds by construction. The identity is $\delta$-contractive for every $\delta\in(0,1]$, and as a deterministic map it fits every seed model, so (A4) holds.</p>
+
+      <p><strong>Separation.</strong> For every $x$,
+      \[
+        \big(f_{+1}(x)-f_{+1}^\ast\big)+\big(f_{-1}(x)-f_{-1}^\ast\big)
+        =\frac\lambda2\big[(x-x_0-D)^2+(x-x_0+D)^2\big]
+        =\lambda(x-x_0)^2+\lambda D^2\ge\lambda D^2 .
+      \]
+      So at every point at least one of the two gaps is at least $\lambda D^2/2$. Let $\mathcal A=\{f_{+1}(\mathbf y_T)-f_{+1}^\ast\ge\lambda D^2/2\}$; on its complement, $f_{-1}(\mathbf y_T)-f_{-1}^\ast\ge\lambda D^2/2$. Let $\mathbb P_\pm$ be the joint laws, under $\varsigma=\pm1$, of everything the method observes: oracle answers, seeds and its own random choices. The output is a function of these, so
+      \[
+        \sum_{\varsigma=\pm1}\big(\E_\varsigma[f_\varsigma(\mathbf y_T)]-f_\varsigma^\ast\big)
+        \ge\frac{\lambda D^2}{2}\big(\mathbb P_+(\mathcal A)+\mathbb P_-(\mathcal A^c)\big)
+        \ge\frac{\lambda D^2}{2}\big(1-\mathrm{TV}(\mathbb P_+,\mathbb P_-)\big),
+      \]
+      where the last step uses $\mathbb P_-(\mathcal A^c)=1-\mathbb P_-(\mathcal A)\ge1-\mathbb P_+(\mathcal A)-\mathrm{TV}(\mathbb P_+,\mathbb P_-)$.</p>
+
+      <p><strong>Information.</strong> The two laws differ only through the oracle answers. Given everything observed before a call, the query point has the same law under both signs, and the answer is Gaussian with variance $\sigma^2/b$ and mean $\lambda(x-x_0-\varsigma D)$. The two means differ by $2\lambda D$. Two Gaussians with a common variance $v$ and means $\mu_1,\mu_2$ have Kullback–Leibler divergence $(\mu_1-\mu_2)^2/(2v)$, here $2b\lambda^2D^2/\sigma^2$ per call. By the chain rule for the divergence, the contributions of the at most $nT$ calls add up, and the method's own randomness contributes nothing. Pinsker's inequality <a href="#ref-tsybakov2009">(Tsybakov, 2009, Lemma 2.5)</a> then gives
+      \[
+        \mathrm{TV}(\mathbb P_+,\mathbb P_-)
+        \le\sqrt{\tfrac12\,\mathrm{KL}(\mathbb P_+\|\mathbb P_-)}
+        \le\sqrt{\tfrac12\cdot nT\cdot\frac{2b\lambda^2D^2}{\sigma^2}}
+        =\frac{\lambda D\sqrt{nbT}}{\sigma}
+        \le\frac12 ,
+      \]
+      the last step by the choice of $\lambda$.</p>
+
+      <figure class="fig">
+        <div class="viz-row">
+          <div class="viz"><svg id="fig-gaps" role="img" aria-label="Chart of the gaps of the two quadratics as functions of the query point: two parabolas with minima at x0 minus D and x0 plus D, crossing at height one half lambda D squared."></svg></div>
+          <div class="viz"><svg id="fig-answers" role="img" aria-label="Chart of the densities of one oracle answer under the two signs: two nearly identical Gaussian bells."></svg></div>
+        </div>
+        <figcaption><b>Figure 8.</b> Left: whatever point a method outputs, its gap is at least $\lambda D^2/2$ on one of the two problems; the larger gap is smallest at $x_0$, where it equals $\lambda D^2/2$ exactly. Right: the law of one oracle answer under the two signs, with $\lambda$ at its cap $\sigma/(2D\sqrt{nbT})$ and $nT=8$. The means are $2\lambda D=1/\sqrt{nT}$ standard deviations apart, and even all $nT$ answers together have total variation at most $1/2$, so no method can tell reliably which problem it faces.</figcaption>
+      </figure>
+
+      <p><strong>Conclusion.</strong> The larger of the two expected gaps is at least half their sum, hence at least $\frac{\lambda D^2}{4}\cdot\frac12=\frac{\lambda D^2}8$. If $\lambda=L$ this is $LD^2/8$; otherwise it is $D\sigma/(16\sqrt{nbT})$. This proves (b).</p>
+
+      <p>For \eqref{eq:rounds}, suppose the method reaches accuracy $\varepsilon\le LD^2/320$ on every instance. From (a), $(\delta T+2)^2\ge LD^2/(20\varepsilon)\ge16$, so $\delta T\ge\sqrt{LD^2/(20\varepsilon)}-2\ge\frac12\sqrt{LD^2/(20\varepsilon)}$, that is, $T\ge D\sqrt L/(4\sqrt5\,\delta\sqrt\varepsilon)\ge D\sqrt L/(9\delta\sqrt\varepsilon)$. From (b), since $\varepsilon\lt LD^2/8$, the minimum there must be $D\sigma/(16\sqrt{nbT})\le\varepsilon$, that is, $T\ge D^2\sigma^2/(256\,nb\,\varepsilon^2)$. The maximum of two nonnegative numbers is at least their mean. <span class="qed">&#8718;</span></p>
+
+      <!-- ============================================================ -->
+      <h2 id="complexities"><span class="num">6</span>The bound in terms of the complexities</h2>
+
+      <div class="env corollary" id="cor-formal">
+        <div class="env-head">Corollary 1 <span class="env-name">(The lower bound in terms of the complexities)</span></div>
+        <p>Let $n\ge2$ and $0\lt\varepsilon\le LD^2/320$, and let $\Er$ be the shared erasure with parameter $\delta$ (<a href="#def-compressors">Definition 2</a>). Then
+        \[
+          \cT_\varepsilon(\Er)\ \ge\ \max\Big\{\frac{D\sqrt L}{9\,\delta\sqrt\varepsilon},\ \frac{D^2\sigma^2}{256\,nb\,\varepsilon^2}\Big\},
+        \]
+        and by \eqref{eq:chain} the same bound holds for $\cT_\varepsilon(\mathcal S)$ for every class $\mathcal S$ that contains $\Er$, in particular $\SL$ and $\Cd$.</p>
+      </div>
+
+      <div class="proof">
+        <p><span class="proof-head">Proof.</span>
+        <em>Compression term.</em> The instance of <a href="#thm-lb">Theorem 1</a>(a) uses $\Er$ (Step 1 of its proof), and the argument applies to every method of <a href="#def-class">Definition 8</a>, which may depend on everything its nodes have seen, past seeds included. The function is chosen after the method, but the compressor is $\Er$ for every method. So the bound of part (a) holds for methods designed for $\Er$, and with it $T\ge D\sqrt L/(9\delta\sqrt\varepsilon)$ (last paragraph of Step 6).</p>
+        <p><em>Sampling term.</em> In Step 6 replace the identity compressor by $\Er$. The instance still satisfies (A4). The seeds have the same law under both signs and are independent of the oracle draws, so adding them to the observations adds zero to the divergence in the chain rule; the method still makes at most $nT$ oracle calls. The remaining steps give $T\ge D^2\sigma^2/(256\,nb\varepsilon^2)$. <span class="qed">&#8718;</span></p>
+      </div>
+
+      <p>The corollary says nothing about $\cT^{\rm enc}_\varepsilon$, the left end of \eqref{eq:chain}, in which the method designs its compressor.</p>
+
+      <div class="env remark" id="rem-which">
+        <div class="env-head">Remark 2 <span class="env-name">(Which complexity the lower bound concerns)</span></div>
+        <p><a href="#thm-lb">Theorem 1</a> and <a href="#cor-formal">Corollary 1</a> bound the middle term of \eqref{eq:chain} at $\mathcal C=\Er$, and through \eqref{eq:chain} the right end $\cT_\varepsilon(\mathcal S)$ for every class $\mathcal S\ni\Er$. They do not bound the left end.</p>
+        <p><em>Strength.</em> Since \eqref{eq:chain} orders the three complexities, a lower bound on a smaller one is a stronger statement. A bound at one fixed compressor is stronger than a bound in the channel model, the form in which the lower bounds of <a href="#ref-he2023lowerbounds">He et al. (2023)</a> and <a href="#ref-islamov2025">Islamov et al. (2025)</a> are stated: it holds even for a method that knows the compressor, sees its seeds after use and is designed for it, so the factor $\delta^{-1}$ is caused by the compressor and not by the method's ignorance of it. A bound on the left end would be stronger still, but over $\Cd$ and $\SL$ the left end is at most the uncompressed complexity, because both classes contain the identity, with which accelerated mini-batch SGD needs $\mathcal O\big(D^2\sigma^2/(nb\varepsilon^2)+D\sqrt L/\sqrt\varepsilon\big)$ rounds <a href="#ref-lan2012">(Lan, 2012)</a>: $\delta$ bounds how much a compressor may lose, not how many bits it sends. A lower bound that grows with $1/\delta$ can therefore hold only at the middle or the right end, and the middle is the strongest such form.</p>
+        <p><em>Relation to converses in information theory.</em> In rate-constrained optimization the quantizer is part of the protocol. The converse of <a href="#ref-lin2022">Lin et al. (2022, Theorems IV.1 and IV.2)</a> is an infimum over the algorithm together with its quantizer, and a supremum over functions, at a fixed number of bits per dimension and iteration. That is the left end of \eqref{eq:chain}, the encoder model, with a class of encoders of limited rate; the limit on bits is what keeps the identity out of the class. <a href="#cor-formal">Corollary 1</a> is the converse of a different problem, closer to channel coding than to source coding. The channel $\Er$ is given: it delivers all packets of a round with probability $\delta$ and none otherwise. The method is the code, with its encoder, the choice of $\mathbf u_t^i$ from the worker's information, and its decoder, the server's updates and output, both designed. In this reading the factor $\delta^{-1}$ on the deterministic term is the number of uses of an erasure channel with success probability $\delta$ needed per delivered packet. Two differences remain. The packets of $\Er$ are real vectors, so $\Er$ belongs to no class of $B$-bit encoders, and <a href="#cor-formal">Corollary 1</a> neither implies nor follows from a bound on $\cT^{\rm enc}_\varepsilon(\mathcal Q_B)$. And the encoder is restricted to the zero-respecting class of <a href="#def-class">Definition 8</a>, as in <a href="#ref-he2023lowerbounds">He et al. (2023)</a> and in the span classes $\mathcal A_{\rm GD}$ and $\mathcal A_{\rm GM}$ of <a href="#ref-lin2022">Lin et al. (2022)</a>; with real-valued packets some restriction of this kind is needed, since an unrestricted encoder could place any amount of information in one real number.</p>
+        <p><em>The left end.</em> In the bit model, a Fano argument over a packing of quadratics, which we give in our manuscript, yields $\Omega\big(D^2\sigma^2/(nb\varepsilon^2)+\frac d{nB}\log\frac{LD^2}\varepsilon\big)$ rounds for every method, and $\Omega(D\sqrt L/\sqrt\varepsilon)$ for zero-respecting methods whose decoded packets keep the support of the encoded vector: the optimization term and the bit term add, as in <a href="#ref-lin2022">Lin et al. (2022)</a> and <a href="#ref-korhonen2021">Korhonen and Alistarh (2021)</a>. Whether a product of the two is necessary with several heterogeneous workers is open.</p>
+      </div>
+
+      <!-- ============================================================ -->
+      <h2 id="attainment"><span class="num">7</span>Can the bound be beaten?</h2>
+
+      <p>No: the factor $1/\delta$ is exactly what the hard instance costs, as the following remark shows.</p>
+
+      <div class="env remark" id="rem-attain">
+        <div class="env-head">Remark 3 <span class="env-name">(Attainment)</span></div>
+        <p>The compression term cannot be improved on the instance of Step 1. Suppose that the server sees $h_t$. In every round each worker sends $h_t\nabla f_i(\mathbf x)$ at the current point $\mathbf x$, and the server performs the next step of Nesterov's method with the parameters of <a href="#ref-beck2009">Beck and Teboulle (2009)</a> exactly when $h_t=1$. This method is in <a href="#def-class">Definition 8</a>. With exact gradients and (A1) it guarantees
+        \[
+          \E[f(\mathbf y_T)]-f^\ast\le\frac{4LD^2}{\delta^2(T+1)(T+2)}.
+        \]
+        Indeed, after $K=\sum_{t\lt T}h_t\sim\mathrm{Bin}(T,\delta)$ delivered rounds the server holds the $K$th NAG iterate. By \eqref{eq:nagrate}, and $f(\mathbf x_0)-f^\ast\le LD^2/2$ when $K=0$, its gap is at most $2LD^2/(K+1)^2\le4LD^2/((K+1)(K+2))$. The identity $\binom Tj\frac1{(j+1)(j+2)}=\binom{T+2}{j+2}\frac1{(T+1)(T+2)}$ turns the expectation into a binomial tail:
+        \[
+          \E\Big[\frac1{(K+1)(K+2)}\Big]
+          =\frac{\mathbb P\big(\mathrm{Bin}(T+2,\delta)\ge2\big)}{(T+1)(T+2)\delta^2}
+          \le\frac1{(T+1)(T+2)\delta^2}.
+        \]
+        So $2D\sqrt L/(\delta\sqrt\varepsilon)$ rounds suffice, within a factor $18$ of \eqref{eq:rounds}. For a general contractive compressor, NEOLITHIC attains \eqref{eq:rounds} up to logarithmic factors, under a bound on the local function gaps at the optimum, by spending several compressed rounds on each server update <a href="#ref-he2023lowerbounds">(He et al., 2023, Th. 4 and Rem. 7)</a>. There a round consists of one compressed message and one oracle query per worker, and the queries of the rounds that serve one server update are averaged into one mini-batch. <a href="#ref-gao2026">Gao et al. (2026, Table 1)</a> instead report its rate with one mini-batch per server update, which adds a factor $\delta^{-1}$ to the sampling term.</p>
+      </div>
+
+      <figure class="fig">
+        <div class="viz-controls">
+          <span>$\delta$</span>
+          <div class="seg" id="bounds-delta" role="group" aria-label="Choose delta">
+            <button type="button" value="0.05" aria-pressed="false">0.05</button>
+            <button type="button" value="0.1" aria-pressed="true">0.1</button>
+            <button type="button" value="0.25" aria-pressed="false">0.25</button>
+            <button type="button" value="1" aria-pressed="false">1</button>
+          </div>
+        </div>
+        <div class="viz"><svg id="fig-bounds" role="img" aria-label="Log-log chart of the upper and lower bounds on the gap against the number of rounds: two parallel lines with slope minus two."></svg></div>
+        <figcaption><b>Figure 9.</b> On the hard instance, the guarantee of Nesterov's method run on the delivered rounds (dashed) and the lower bound of Theorem 1(a) (solid), both in units of $LD^2$. Both fall like $1/(\delta T)^2$, and their ratio tends to $80$ for every $\delta$, so the round counts they imply differ by a constant factor: $\sqrt{80}\approx9$ for large $T$, and $18$ with the rounded constants of \eqref{eq:rounds}. Changing $\delta$ shifts both lines together.</figcaption>
+      </figure>
+
+      <h4>Attaining the whole bound with one packet per round</h4>
+      <p>With stochastic gradients, one oracle call and one packet per worker and round, and no inner loop, the whole bound is attained up to constants at the shared erasure. In our manuscript, DTEF with a descent gain, whose descent step multiplies the packet by $2/\delta$, run in a form of its worker step in which all weighted states obey recursions with constant coefficients and with filter and predictor gains anywhere in $(0,\delta/10]$, reaches $\E f(\mathbf y_T)-f^\ast\le\varepsilon$ after at most
+      \[
+        \sqrt{40(1+6\delta)}\,\frac{D\sqrt L}{\delta\sqrt\varepsilon}+\frac{64}3\,\frac{D^2\sigma^2}{nb\,\varepsilon^2}+1
+      \]
+      rounds, at every shared linear compressor with $\E\mathbf P_t=\delta\mathbf I$ and $\E\mathbf P_t^\top\mathbf P_t\preceq\delta\mathbf I$, which include the shared erasure, unscaled shared Rand-$K$ and the uniform shared coordinate samplings. Together with <a href="#cor-formal">Corollary 1</a>, $\cT_\varepsilon(\Er)$ is determined up to constants.</p>
+
+      <p>If every packet is first decoded by $(\E\mathbf P_t)^{-1}/(1+\omega)$, where $\omega$ is the variance parameter of $(\E\mathbf P_t)^{-1}\mathbf P_t$, the decoded compressor is isotropic with parameter $1/(1+\omega)$, and the same bound with $\delta$ replaced by $1/(1+\omega)$ holds at every $\delta$-contractive shared linear compressor; at every shared linear compressor whose random matrix commutes with its normal mean, such as a shared sampling with unequal marginals or a plane rotation, $1+\omega\le1/\delta$, so the bound is of the order of \eqref{eq:rounds} there.</p>
+
+      <p>With $\delta$ alone, the small-gain theorem gives the exact scale at which the recursion with frozen coefficients is stable over all $\delta$-contractive compressors; in our computations it stays below $25.2\,L/\delta^2$ with the descent gain $2/\delta$ and grows like $L/\delta^{5/2}$ without it. As $\delta\to0$ the descent gain must be of order $1/\delta$, and no descent, filter and predictor gains of the orders $1/\delta$, $\delta$ and $\delta$ bring this scale below $27L/(2\delta^2)$. Without predictor and filter the descent gain $3/\delta$ attains this value: the recursion is then stable at every scale $M\ge27L/(2\delta^2)$, for every $\delta$. With the predictor, which heterogeneous data need, the filter is necessary, and the descent gain $2.6/\delta$ with the filter gain $\delta/50$ comes within $7$ percent of this value. At shared isotropic compressors, every descent gain $\lambda\ge2/\delta$ keeps a bound of the order of \eqref{eq:rounds}.</p>
+
+      <!-- ============================================================ -->
+      <h2 id="seed"><span class="num">8</span>Why the seed is shared</h2>
+
+      <div class="env remark" id="rem-seed">
+        <div class="env-head">Remark 4 <span class="env-name">(The shared seed)</span></div>
+        <p>Step 1 uses one seed for all workers, which (A4) allows. If the seeds had to be independent across workers, a coordinate would be blocked only when every worker of the owning half lost its packet. To keep the factor $\delta^{-1}$ one would then put the chain on one worker per half, and \eqref{eq:avgsmooth} would force $\ell\ge nL/2$. At $\ell=L$, independent erasures are scaled unbiased compressors with variance parameter $\omega=\delta^{-1}-1$. When every $f_i$ is $L$-smooth, <a href="#ref-he2023unbiased">He, Huang and Yuan (2023)</a> show that the round complexity with such compressors is of order $(1+\omega/\sqrt n)D\sqrt{L/\varepsilon}$ at high precision, below $D\sqrt L/(\delta\sqrt\varepsilon)$.</p>
+      </div>
+
+      <figure class="fig">
+        <div class="viz-controls">
+          <button type="button" class="btn" id="seeds-reroll">Flip new coins</button>
+          <span class="viz-legend" style="margin:0">
+            <span class="key"><span class="swatch" style="background:var(--s1)"></span>packet delivered</span>
+            <span class="key"><span class="swatch given"></span>packet lost</span>
+          </span>
+        </div>
+        <div class="viz-row">
+          <div class="viz-col">
+            <div class="viz"><svg id="fig-shared" role="img" aria-label="Grid of six workers by sixteen rounds with one shared seed: every column is either all delivered or all lost."></svg></div>
+            <div class="viz-sub">one shared seed</div>
+            <p class="viz-readout" id="shared-summary"></p>
+          </div>
+          <div class="viz-col">
+            <div class="viz"><svg id="fig-indep" role="img" aria-label="Grid of six workers by sixteen rounds with independent seeds: deliveries are scattered."></svg></div>
+            <div class="viz-sub">independent seeds</div>
+            <p class="viz-readout" id="indep-summary"></p>
+          </div>
+        </div>
+        <figcaption><b>Figure 10.</b> Six workers, $\delta=1/2$. With a shared seed (left), a round is lost for everybody at once, so the chain stalls in about half of the rounds. With independent seeds (right), the half that owns the next link is blocked only when all three of its workers lose their packets, which happens in a fraction $(1/2)^3$ of the rounds; the construction would leak progress.</figcaption>
+      </figure>
+
+      <!-- ============================================================ -->
+      <h2 id="takeaways"><span class="num">9</span>Takeaways</h2>
+      <ul>
+        <li><strong>The price of a lossy uplink is $1/\delta$, and only on optimization.</strong> Every zero-respecting method needs $\Omega\big(D^2\sigma^2/(nb\varepsilon^2)+D\sqrt L/(\delta\sqrt\varepsilon)\big)$ rounds, with explicit constants $1/256$ and $1/9$.</li>
+        <li><strong>The bound lives at one fixed, known compressor.</strong> It holds for methods designed for the shared erasure and seeing its seeds, and it extends to every class of compressors that contains the shared erasure. It says nothing about methods that design their own encoder, where no factor $1/\delta$ can appear.</li>
+        <li><strong>The proof needs three ingredients:</strong> a chain whose links alternate between two halves of the workers, so that progress has to cross the uplink; a channel that drops whole rounds; and Jensen's inequality, which turns $\E[P_T]\le\delta T$ into a bound on the expected gap.</li>
+        <li><strong>The bound is tight.</strong> On the hard instance, Nesterov's method on the delivered rounds is within a factor $18$, and in our manuscript a single-loop method with one packet per round attains the whole bound at the shared erasure.</li>
+      </ul>
+
+      <!-- ============================================================ -->
+      <h2 id="references">References</h2>
+      <ol class="refs">
+        <li id="ref-beck2009">A. Beck and M. Teboulle. A fast iterative shrinkage-thresholding algorithm for linear inverse problems. <em>SIAM Journal on Imaging Sciences</em>, 2(1):183–202, 2009. <a href="https://doi.org/10.1137/080716542" target="_blank" rel="noopener">doi:10.1137/080716542</a></li>
+        <li id="ref-carmon2020">Y. Carmon, J. C. Duchi, O. Hinder and A. Sidford. Lower bounds for finding stationary points I. <em>Mathematical Programming</em>, 184:71–120, 2020. <a href="https://doi.org/10.1007/s10107-019-01406-y" target="_blank" rel="noopener">doi:10.1007/s10107-019-01406-y</a></li>
+        <li id="ref-gao2024">Y. Gao, R. Islamov and S. U. Stich. EControl: Fast distributed optimization with compression and error control. In <em>International Conference on Learning Representations</em>, 2024. <a href="https://openreview.net/forum?id=lsvlvWB9vz" target="_blank" rel="noopener">openreview.net/forum?id=lsvlvWB9vz</a></li>
+        <li id="ref-gao2026">Y. Gao, A. Rodomanov, J. Rack and S. U. Stich. Accelerated distributed optimization with compression and error feedback. In <em>The 29th International Conference on Artificial Intelligence and Statistics</em>, 2026. <a href="https://openreview.net/forum?id=JdX5bJOJLC" target="_blank" rel="noopener">openreview.net/forum?id=JdX5bJOJLC</a></li>
+        <li id="ref-he2023lowerbounds">Y. He, X. Huang, Y. Chen, W. Yin and K. Yuan. Lower bounds and accelerated algorithms in distributed stochastic optimization with communication compression. arXiv:2305.07612, 2023. <a href="https://arxiv.org/abs/2305.07612" target="_blank" rel="noopener">arxiv.org/abs/2305.07612</a></li>
+        <li id="ref-he2023unbiased">Y. He, X. Huang and K. Yuan. Unbiased compression saves communication in distributed optimization: When and how much? In <em>Advances in Neural Information Processing Systems</em> 36, 2023. <a href="https://arxiv.org/abs/2305.16297" target="_blank" rel="noopener">arXiv:2305.16297</a></li>
+        <li id="ref-huang2022">X. Huang, Y. Chen, W. Yin and K. Yuan. Lower bounds and nearly optimal algorithms in distributed learning with communication compression. In <em>Advances in Neural Information Processing Systems</em> 35, 2022. <a href="https://proceedings.neurips.cc/paper_files/paper/2022/hash/77f2d0c271e508278ea13e24cd8773d5-Abstract-Conference.html" target="_blank" rel="noopener">proceedings.neurips.cc</a></li>
+        <li id="ref-islamov2025">R. Islamov, Y. As and I. Fatkhullin. Safe-EF: Error feedback for nonsmooth constrained optimization. In <em>Proceedings of the 42nd International Conference on Machine Learning</em>, 2025. <a href="https://doi.org/10.48550/arXiv.2505.06053" target="_blank" rel="noopener">arXiv:2505.06053</a></li>
+        <li id="ref-karimireddy2019">S. P. Karimireddy, Q. Rebjock, S. Stich and M. Jaggi. Error feedback fixes SignSGD and other gradient compression schemes. In <em>Proceedings of the 36th International Conference on Machine Learning</em>, PMLR 97:3252–3261, 2019. <a href="https://proceedings.mlr.press/v97/karimireddy19a.html" target="_blank" rel="noopener">proceedings.mlr.press/v97/karimireddy19a</a></li>
+        <li id="ref-korhonen2021">J. H. Korhonen and D. Alistarh. Towards tight communication lower bounds for distributed optimisation. In <em>Advances in Neural Information Processing Systems</em>, 2021. <a href="https://doi.org/10.48550/arXiv.2010.08222" target="_blank" rel="noopener">arXiv:2010.08222</a></li>
+        <li id="ref-lan2012">G. Lan. An optimal method for stochastic composite optimization. <em>Mathematical Programming</em>, 133(1–2):365–397, 2012. <a href="https://doi.org/10.1007/s10107-010-0434-y" target="_blank" rel="noopener">doi:10.1007/s10107-010-0434-y</a></li>
+        <li id="ref-lin2022">C.-Y. Lin, V. Kostina and B. Hassibi. Differentially quantized gradient methods. <em>IEEE Transactions on Information Theory</em>, 68(9):6078–6097, 2022. <a href="https://doi.org/10.1109/TIT.2022.3171173" target="_blank" rel="noopener">doi:10.1109/TIT.2022.3171173</a></li>
+        <li id="ref-nesterov2018">Y. Nesterov. <em>Lectures on Convex Optimization</em>, volume 137 of Springer Optimization and Its Applications. Springer, 2018. <a href="https://doi.org/10.1007/978-3-319-91578-4" target="_blank" rel="noopener">doi:10.1007/978-3-319-91578-4</a></li>
+        <li id="ref-tsybakov2009">A. B. Tsybakov. <em>Introduction to Nonparametric Estimation</em>. Springer, New York, 2009. <a href="https://doi.org/10.1007/b13794" target="_blank" rel="noopener">doi:10.1007/b13794</a></li>
+      </ol>
+
+      <!-- <p class="post-nav"><a href="../blog.html">&larr; All posts</a></p> -->
+      </div>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      &copy; Copyright <span id="year">2026</span> Abhimanyu Kumar. Last updated: December 16, 2026.
+    </div>
+  </footer>
+
+  <script src="../assets/js/main.js"></script>
+</body>
+</html>
